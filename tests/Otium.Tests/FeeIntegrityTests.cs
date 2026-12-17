@@ -196,6 +196,42 @@ public sealed class FeeIntegrityTests : IDisposable
         Assert.Equal(0, status.HashrateHps);
     }
 
+    [Fact]
+    public async Task Problem_reports_show_whether_xmrig_ended_by_itself_or_was_stopped_by_otium()
+    {
+        var (provider, _, launches) = Xmrig(out var time);
+        var options = new ProviderRunOptions(new MiningTarget(TestAddresses.Generate(), PayoutRole.App), "w", 50);
+        await provider.StartAsync(options, CancellationToken.None);
+        Assert.Matches(@"^\d\d:\d\d:\d\dZ started, 50% of the processor, .+ priority, miner file \d+ bytes$", Assert.Single(provider.LaunchHistory));
+
+        // It ends with code 0 and no error line: noted once, however often the status is read.
+        time.Advance(TimeSpan.FromSeconds(42));
+        launches[0].Process.ExitedOnItsOwn = true;
+        Assert.Equal(ProviderState.Error, (await provider.GetStatusAsync(CancellationToken.None)).State);
+        await provider.GetStatusAsync(CancellationToken.None);
+        Assert.Equal(2, provider.LaunchHistory.Count);
+        Assert.Contains("exited by itself, noticed 00:00:42 after the start, code 0 (0x00000000)", provider.LaunchHistory[1]);
+
+        // A restart, then a stop by Otium while it runs.
+        await provider.StartAsync(options, CancellationToken.None);
+        time.Advance(TimeSpan.FromMinutes(5));
+        await provider.StopAsync(CancellationToken.None);
+        Assert.Equal(4, provider.LaunchHistory.Count); // the exit isn't noted twice
+        Assert.Contains("stopped by Otium after 00:05:00, still running", provider.LaunchHistory[3]);
+    }
+
+    [Fact]
+    public void A_file_antivirus_refuses_counts_as_blocked_by_antivirus()
+    {
+        // What reading a quarantined download throws on Windows (HRESULT_FROM_WIN32(ERROR_VIRUS_INFECTED)).
+        var read = new IOException("Operation did not complete successfully because the file contains a virus or potentially unwanted software.", unchecked((int)0x800700E1));
+        Assert.True(EngineInstaller.IsBlockedByAntivirus(read));
+        Assert.True(EngineInstaller.IsBlockedByAntivirus(new IOException("deleted", unchecked((int)0x800700E2))));
+        Assert.True(EngineInstaller.IsBlockedByAntivirus(new System.ComponentModel.Win32Exception(225)));
+        Assert.False(EngineInstaller.IsBlockedByAntivirus(new IOException("disk full", unchecked((int)0x80070070))));
+        Assert.False(EngineInstaller.IsBlockedByAntivirus(new IOException("plain")));
+    }
+
     [Theory]
     [InlineData("gulf.moneroocean.stream:20128", "4abc", true)]
     [InlineData("stratum+ssl://gulf.moneroocean.stream:20128", "4abc", true)]
@@ -237,7 +273,10 @@ public sealed class FeeIntegrityTests : IDisposable
     {
         public bool Disposed { get; private set; }
 
-        public bool HasExited => Disposed;
+        /// <summary>Ended by itself, as XMRig did on some computers with exit code 0 and no error line.</summary>
+        public bool ExitedOnItsOwn { get; set; }
+
+        public bool HasExited => Disposed || ExitedOnItsOwn;
 
         public int ExitCode => 0;
 

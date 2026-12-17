@@ -48,7 +48,38 @@ public sealed class EngineInstaller(HttpClient http, string engineDir, string bi
     /// <exception cref="ProviderProblemException">
     /// The files were changed: the engine is marked as not installed, so the next try downloads a fresh copy.
     /// </exception>
+    /// <exception cref="EngineBlockedException">Antivirus software refuses to let Otium read the engine's files.</exception>
     public async Task<string?> VerifiedBinaryAsync(string displayName, string fileName, string sha256, CancellationToken ct)
+    {
+        try
+        {
+            return await VerifyAsync(displayName, fileName, sha256, ct);
+        }
+        catch (Exception e) when (IsBlockedByAntivirus(e))
+        {
+            throw Blocked(displayName);
+        }
+    }
+
+    /// <summary>
+    /// Windows refused a file because antivirus software flags it (ERROR_VIRUS_INFECTED or ERROR_VIRUS_DELETED): reading
+    /// it throws an IOException ("Operation did not complete successfully because the file contains a virus or
+    /// potentially unwanted software"), starting it a Win32Exception.
+    /// </summary>
+    public static bool IsBlockedByAntivirus(Exception e) => e switch
+    {
+        System.ComponentModel.Win32Exception w => w.NativeErrorCode is ErrorVirusInfected or ErrorVirusDeleted,
+        IOException io => (io.HResult & 0xFFFF) is ErrorVirusInfected or ErrorVirusDeleted && (io.HResult >> 16 & 0x1FFF) == 7, // FACILITY_WIN32
+        _ => false,
+    };
+
+    private const int ErrorVirusInfected = 225;
+    private const int ErrorVirusDeleted = 226;
+
+    private EngineBlockedException Blocked(string displayName) =>
+        new($"{displayName} was removed or blocked by antivirus software.", EngineDirectory);
+
+    private async Task<string?> VerifyAsync(string displayName, string fileName, string sha256, CancellationToken ct)
     {
         var archive = Path.Combine(EngineDirectory, fileName);
         if (!File.Exists(archive) || !string.Equals(await HashAsync(archive, ct), sha256, StringComparison.OrdinalIgnoreCase))
@@ -147,7 +178,20 @@ public sealed class EngineInstaller(HttpClient http, string engineDir, string bi
             ? Directory.EnumerateFiles(EngineDirectory, binaryName, SearchOption.AllDirectories).FirstOrDefault()
             : null;
 
+    /// <exception cref="EngineBlockedException">Antivirus software removed the engine's files or refuses access to them.</exception>
     public async Task InstallAsync(string displayName, Uri url, string fileName, string sha256, IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        try
+        {
+            await InstallCoreAsync(displayName, url, fileName, sha256, progress, ct);
+        }
+        catch (Exception e) when (IsBlockedByAntivirus(e))
+        {
+            throw Blocked(displayName);
+        }
+    }
+
+    private async Task InstallCoreAsync(string displayName, Uri url, string fileName, string sha256, IProgress<InstallProgress>? progress, CancellationToken ct)
     {
         if (IsInstalled)
             return;
@@ -187,7 +231,7 @@ public sealed class EngineInstaller(HttpClient http, string engineDir, string bi
         await Task.Delay(InstallSettle, ct);
         var binary = FindBinary();
         if (binary is null || !CanRead(binary) || keepArchive && !CanRead(archivePath))
-            throw new EngineBlockedException($"{displayName} was removed or blocked by antivirus software.", EngineDirectory);
+            throw Blocked(displayName);
 
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

@@ -38,6 +38,35 @@ public sealed class XmrigProvider : IComputeProvider, IPausableProvider
     private DateTimeOffset _lastConfigCheck;
     private readonly Func<string, int, CancellationToken, Task<string?>> _poolBlocked;
 
+    private const int LaunchHistoryKept = 12;
+    private readonly Queue<string> _launchHistory = new();
+    private bool _exitNoted;
+
+    /// <summary>
+    /// The last few starts, pauses, resumes and stops of the miner, oldest first, for problem reports: when XMRig ends
+    /// with no error line (exit code 0), this is what shows whether Otium stopped it or it ended by itself, and when.
+    /// </summary>
+    public IReadOnlyList<string> LaunchHistory
+    {
+        get
+        {
+            lock (_launchHistory)
+                return _launchHistory.ToArray();
+        }
+    }
+
+    private void NoteLaunch(string what)
+    {
+        lock (_launchHistory)
+        {
+            _launchHistory.Enqueue($"{Time.GetUtcNow():HH:mm:ss}Z {what}");
+            while (_launchHistory.Count > LaunchHistoryKept)
+                _launchHistory.Dequeue();
+        }
+    }
+
+    private string SinceStart() => FormattableString.Invariant($"{Time.GetUtcNow() - _startedAt:hh\\:mm\\:ss}");
+
     /// <summary>How long the miner may stay unconnected before Otium checks whether something blocks the pool.</summary>
     public static readonly TimeSpan ConnectGrace = TimeSpan.FromMinutes(2);
 
@@ -139,6 +168,10 @@ public sealed class XmrigProvider : IComputeProvider, IPausableProvider
         _options = options;
         _startedAt = Time.GetUtcNow();
         _lastConfigCheck = _startedAt;
+        _exitNoted = false;
+        var size = File.Exists(binary) ? new FileInfo(binary).Length : -1;
+        NoteLaunch(FormattableString.Invariant(
+            $"started, {Math.Clamp(options.UsagePercent, 1, 100)}% of the processor, {(options.LowPriority ? "low" : "normal")} priority, miner file {size} bytes"));
     }
 
     public async Task StopAsync(CancellationToken ct)
@@ -148,6 +181,10 @@ public sealed class XmrigProvider : IComputeProvider, IPausableProvider
         if (process is null)
             return;
 
+        if (!process.HasExited)
+            NoteLaunch($"stopped by Otium after {SinceStart()}, still running");
+        else if (!_exitNoted)
+            NoteLaunch(ExitNote(process));
         await process.DisposeAsync();
     }
 
@@ -159,6 +196,11 @@ public sealed class XmrigProvider : IComputeProvider, IPausableProvider
 
         if (process.HasExited)
         {
+            if (!_exitNoted)
+            {
+                _exitNoted = true;
+                NoteLaunch(ExitNote(process));
+            }
             var lastLines = string.Join(" ", RecentLog.TakeLast(3));
             return new ProviderStatus(ProviderState.Error, 0, $"The mining engine exited (code {process.ExitCode}). {lastLines}".Trim());
         }
@@ -226,9 +268,23 @@ public sealed class XmrigProvider : IComputeProvider, IPausableProvider
         }
     }
 
-    public Task<bool> PauseAsync(CancellationToken ct) => CallAsync("pause", ct);
+    public async Task<bool> PauseAsync(CancellationToken ct)
+    {
+        var done = await CallAsync("pause", ct);
+        NoteLaunch($"pause {(done ? "accepted" : "not accepted")} after {SinceStart()}");
+        return done;
+    }
 
-    public Task<bool> ResumeAsync(CancellationToken ct) => CallAsync("resume", ct);
+    public async Task<bool> ResumeAsync(CancellationToken ct)
+    {
+        var done = await CallAsync("resume", ct);
+        NoteLaunch($"resume {(done ? "accepted" : "not accepted")} after {SinceStart()}");
+        return done;
+    }
+
+    /// <summary>"exited by itself, noticed 00:00:42 after the start, code 0 (0x00000000)".</summary>
+    private string ExitNote(IXmrigProcess process) =>
+        FormattableString.Invariant($"exited by itself, noticed {SinceStart()} after the start, code {process.ExitCode} (0x{process.ExitCode:X8}), {RecentLog.Count} lines of output");
 
     /// <summary>XMRig's JSON-RPC "pause" and "resume", which keep the dataset and the pool connection.</summary>
     private async Task<bool> CallAsync(string method, CancellationToken ct)
