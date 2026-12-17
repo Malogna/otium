@@ -80,6 +80,7 @@ public static class ProblemReportBuilder
             Line($"Antivirus: {string.Join(", ", av.Products.Select(p => $"{p.Name}{(p.Enabled ? "" : " (off)")}"))}; {av.Describe(host.Paths.EnginesDir)}");
 
         AppendLog(b, "Processor miner (XMRig), recent output", host.Provider.RecentLog);
+        AppendLog(b, "Processor miner starts, pauses and stops, oldest first", host.Provider.LaunchHistory);
         if (host.GpuProvider is { } g)
         {
             AppendLog(b, "Graphics card miner (SRBMiner), recent output", g.RecentLog);
