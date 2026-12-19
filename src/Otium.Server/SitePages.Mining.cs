@@ -23,8 +23,21 @@ internal static partial class SitePages
         .Select(c => new MiningCardInfo(c.Name.ToLowerInvariant().Replace(' ', '-'), c.Id, c.Name, c.Group, c.MemoryGb, c.PearlTh, c.PearlW))
         .ToArray();
 
-    /// <summary>Every mining page's path, for the sitemap.</summary>
-    public static IEnumerable<string> MiningPaths => MiningCardList.Select(c => $"/mining/{c.Slug}").Prepend("/mining");
+    /// <summary>
+    /// Cards whose pages Google crawled in October 2026 and declined to index ("Crawled – currently not indexed" in Search
+    /// Console, no impressions since). 31 pages with the same text and different numbers were over half the site, so these
+    /// are kept out of Google and the sitemap, and the rest can count for more. They still work, /mining links them, and
+    /// other search engines may index them. Take a card out of this list to offer its page to Google again.
+    /// </summary>
+    private static readonly HashSet<string> NotForGoogle =
+    [
+        "rtx5070ti", "rtx5070", "rtx5060ti", "rtx5060", "rtx4080", "rtx4070ti", "rtx4060ti", "rtx3090ti", "rtx3090",
+        "rtx3080ti", "rtx3070ti", "rtx3070", "rtx2080ti", "rtx2080", "rtx2070",
+    ];
+
+    /// <summary>The mining pages' paths for the sitemap: the comparison, and the cards offered to every search engine.</summary>
+    public static IEnumerable<string> MiningPaths =>
+        MiningCardList.Where(c => !NotForGoogle.Contains(c.Id)).Select(c => $"/mining/{c.Slug}").Prepend("/mining");
 
     /// <summary>The card's page address ("rtx-4090") for an address or card id ("rtx4090"), or null for no such card.</summary>
     public static string? MiningSlug(string requested) =>
@@ -161,6 +174,8 @@ internal static partial class SitePages
         var head = JsonLd(
             Breadcrumbs(root, ("Otium", "/"), ("GPU mining", "/mining"), (name, $"/mining/{card.Slug}")),
             FaqPage(questions));
+        if (NotForGoogle.Contains(card.Id))
+            head += """<meta name="googlebot" content="noindex, follow">""";
         return Layout(title, description, body, legalLinks, "/download", baseUrl, $"/mining/{card.Slug}", head: head,
             image: MiningPreviewImage(card.Slug));
     }
@@ -264,7 +279,7 @@ internal static partial class SitePages
                         <thead><tr><th scope="col">Graphics card</th><th scope="col">Speed</th><th scope="col">Power</th><th scope="col">Per day</th><th scope="col">Per month</th><th scope="col">Breaks even at</th></tr></thead>
                         <tbody>{rows}</tbody>
                       </table>
-                      <p class="footnote">{(asOf is null ? "" : $"Today's Pearl price ({asOf}). ")}"Breaks even at" is the electricity price where a day's mining earns exactly what its power costs: below it, the card earns more than it uses. Cards with 6 GB of graphics memory can't mine Pearl.</p>
+                      <p class="footnote">{(asOf is null ? "" : $"Today's Pearl price ({asOf}). ")}"Breaks even at" is the electricity price where a day's mining earns exactly what its power costs: below it, the card earns more than it uses. Cards with less than {PearlMinMemoryGb} GB of graphics memory can't mine Pearl.</p>
                     </div>
                     <div class="panel">
                       <h2>How these numbers are worked out</h2>

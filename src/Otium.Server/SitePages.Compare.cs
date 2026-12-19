@@ -25,7 +25,7 @@ internal static partial class SitePages
     /// (NiceHash, Salad) or bandwidth (Honeygain, PacketStream, Grass).</summary>
     private static readonly (string Slug, string Name, bool Bandwidth)[] Comparisons =
     [
-        ("nicehash", "NiceHash", false), ("salad", "Salad", false),
+        ("nicehash", "NiceHash", false), ("salad", "Salad", false), ("idleshare", "IdleShare", false),
         ("honeygain", "Honeygain", true), ("packetstream", "PacketStream", true), ("grass", "Grass", true),
     ];
 
@@ -89,6 +89,25 @@ internal static partial class SitePages
                     ("Salad: earning rates", "https://salad.com/earning-rates/"),
                 ],
                 "2 November 2026"),
+            "idleshare" => new Comparison("idleshare", "IdleShare", "GPU mining",
+                "Both mine with your graphics card while the computer is idle. IdleShare is running a small pilot: it mines on NiceHash for you, keeps a fifth of the Bitcoin, and had no installer out when we checked. Otium is out now, takes " + fee + " of mining time, and has the mining pool pay your own wallet directly.",
+                [
+                    ("Can you use it today", "Yes: " + platforms + ".", "Not when we checked: its install page listed no published release, with the Windows, macOS and Linux installers pending. The pilot has 10 seats."),
+                    ("Who keeps what", $"Otium's {fee} of mining time, plus the mining software's and the pool's own fees, all listed on the front page.", "You keep 80% of the Bitcoin NiceHash pays and IdleShare keeps 20% during the pilot. Machines that leave it go back to a 50/50 split."),
+                    ("Where your earnings go", "Straight to your own wallet address, paid by the pool. Otium never holds your money.", "Through IdleShare. Its front page says weekly, by Stripe or in USDC; the minimum is shown after you sign in."),
+                    ("Account", "None: you paste a wallet address. An email is optional.", "An account, which each computer is linked to."),
+                    ("Hardware", "NVIDIA cards with 6 GB or more mine best. Recent AMD cards and processors work too, on desktops and laptops.", "In the pilot: an NVIDIA desktop card with at least 11.5 GB of memory. No laptops, no Macs, no smaller cards."),
+                    ("When it mines", "After 3 minutes without mouse or keyboard, and it stops within a second when you're back.", "After 5 minutes idle on mains power. It pauses on any activity."),
+                    ("Electricity", "It waits when power would cost more than mining earns, and follows live hourly prices in the Nordics.", "The computer's owner pays for it."),
+                    ("What it says you'll earn", "Today's figure for each graphics card, after fees, and a two-minute test of your own PC before you start.", "$10 to $200 a month on its front page. Its pilot page says no earnings are guaranteed."),
+                ],
+                "IdleShare can pay through Stripe, so you don't need a crypto wallet. It also tells you not to add antivirus exclusions, where Otium asks you to allow one folder for the mining software.",
+                [
+                    ("IdleShare: gaming GPU pilot", "https://idleshare.ai/gpu-pilot"),
+                    ("IdleShare: front page", "https://idleshare.ai/"),
+                    ("IdleShare: install help", "https://idleshare.ai/install"),
+                ],
+                "19 December 2026"),
             "honeygain" => new Comparison("honeygain", "Honeygain", "internet sharing",
                 "Both pay you for sharing internet you aren't using. Honeygain keeps your earnings as credits in a Honeygain account until you cash out. Otium has them converted and sent to your own wallet, shares only while you're away, and also mines with your computer.",
                 [
@@ -159,6 +178,7 @@ internal static partial class SitePages
     {
         var c = ComparisonFor(slug, fees);
         var name = E(c.Name);
+        var article = "AEIOU".Contains(c.Name[0]) ? "An" : "A";
         var rows = string.Concat(c.Rows.Select(r => $"<tr><th scope=\"row\">{E(r.Topic)}</th><td>{E(r.Otium)}</td><td>{E(r.Them)}</td></tr>"));
         var sources = string.Concat(c.Sources.Select(s => $"""<li><a href="{E(s.Url)}" rel="nofollow">{E(s.Label)}</a></li>"""));
         // The other apps of the same kind, and the page about selling that kind; the rest are in the footer.
@@ -174,7 +194,7 @@ internal static partial class SitePages
                     <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Otium</a><span aria-hidden="true">/</span><span aria-current="page">Otium vs {name}</span></nav>
                     <div class="panel">
                       <span class="label">Compare · {E(c.Category)}</span>
-                      <h1 class="mt-14">A {name} alternative that pays your own wallet</h1>
+                      <h1 class="mt-14">{article} {name} alternative that pays your own wallet</h1>
                       <p class="lead">{E(c.Intro)}</p>
                       <div class="actions"><a class="button" href="/download"><span data-download-label>Download Otium</span></a>{others}</div>
                     </div>
@@ -201,7 +221,7 @@ internal static partial class SitePages
             """;
         var root = baseUrl.TrimEnd('/');
         return Layout($"{c.Name} alternative: Otium vs {c.Name} compared | Otium",
-            $"A {c.Name} alternative that pays your own wallet, with no account or ID. How Otium compares on payouts, fees and platforms, from {c.Name}'s own pages.",
+            $"{article} {c.Name} alternative that pays your own wallet, with no account or ID. How Otium compares on payouts, fees and platforms, from {c.Name}'s own pages.",
             body, legalLinks, "/download", baseUrl, $"/compare/{slug}",
             head: JsonLd(Breadcrumbs(root, ("Otium", "/"), ($"Otium vs {c.Name}", $"/compare/{slug}"))));
     }

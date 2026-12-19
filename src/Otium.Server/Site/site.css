@@ -352,6 +352,7 @@ footer a:hover { color: var(--ink); }
 .stacked .panel + .panel { margin-top: 24px; }
 .stacked .panel.wide { max-width: 980px; }
 .stacked .panel h2 { font-size: var(--step-2); margin-bottom: 12px; }
+.stacked .panel > .real-cards { padding: 12px 0 0; } /* a table inside a panel lines up with its heading */
 .stacked .panel p + p { margin-top: 12px; }
 .stacked .faq { grid-template-columns: minmax(0, 1fr); }
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; font-size: var(--step--1); color: var(--mist); }
@@ -371,6 +372,7 @@ footer a:hover { color: var(--ink); }
 .real-cards.compare th, .real-cards.compare td { white-space: normal; text-align: left; vertical-align: top; }
 .real-cards.compare td { min-width: 15em; }
 .real-cards.compare tbody th { min-width: 9em; }
+.stacked .panel > .real-cards.compare td { min-width: 13em; } /* four columns fit the panel without scrolling */
 .card-facts dd.path { font: 500 0.82rem/1.4 var(--mono); overflow-wrap: anywhere; }
 .card-facts.paths { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 16px; }
 .est-all { font-size: 0.85rem; color: var(--mist); justify-self: start; }

@@ -70,9 +70,11 @@ public sealed class SitePagesTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Your computer works the night shift.", html);
-        // What search results show: both ways it earns, for people searching for either.
-        Assert.Contains("<title>Otium: sell your PC&#39;s idle processing power and bandwidth</title>", html);
-        Assert.Contains("""<meta name="description" content="Otium sells your PC&#39;s idle processing power and, if you choose, unused internet bandwidth""", html);
+        // What search results show, in the words people search with: earning money or passive income from an idle computer,
+        // and both ways Otium does it.
+        Assert.Contains("<title>Otium: earn money with your idle CPU, GPU and bandwidth</title>", html);
+        Assert.Contains("""<meta name="description" content="Turn your idle computer into passive income. Otium sells your PC&#39;s unused processing power, and bandwidth if you choose""", html);
+        Assert.Contains("Earn money with your idle computer.", html);
         Assert.Contains("""<a class="button" href="/download">""", html); // straight to the installer
         // The cost list comes from the same breakdown the app shows, with the server's 3% fee.
         Assert.Contains("<dt>Otium</dt><dd>3% of mining time, about 43 minutes per day of mining", html);
@@ -360,6 +362,7 @@ public sealed class SitePagesTests : IDisposable
     [InlineData("nicehash", "NiceHash", "https://www.nicehash.com/support/general-help/kyc/what-is-kyc")]
     [InlineData("honeygain", "Honeygain", "https://www.honeygain.com/terms-of-use/")]
     [InlineData("salad", "Salad", "https://salad.com/terms/chefs")]
+    [InlineData("idleshare", "IdleShare", "https://idleshare.ai/gpu-pilot")]
     [InlineData("packetstream", "PacketStream", "https://packetstream.io/terms-of-service/")]
     [InlineData("grass", "Grass", "https://www.grass.io/terms-and-conditions/")]
     public async Task Comparisons_cite_the_other_apps_own_pages(string slug, string name, string source)
@@ -369,6 +372,7 @@ public sealed class SitePagesTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains($"<title>{name} alternative: Otium vs {name} compared | Otium</title>", html);
         Assert.Contains($"""<link rel="canonical" href="http://localhost/compare/{slug}">""", html);
+        Assert.Contains($"<h1 class=\"mt-14\">{(slug == "idleshare" ? "An" : "A")} {name} alternative that pays your own wallet</h1>", html);
         Assert.Contains($"""<a href="{source}" rel="nofollow">""", html);
         Assert.Contains($"Where {name} is the better choice", html);
         Assert.Contains($"Otium isn't affiliated with {name}.", html);
@@ -490,8 +494,9 @@ public sealed class SitePagesTests : IDisposable
     public async Task Every_mining_page_has_its_own_preview_picture()
     {
         // tools/render-site-previews.ps1 draws one per mining page; a card added without running it fails here.
-        var sitemap = (await Get("/sitemap.xml")).Html;
-        var paths = System.Text.RegularExpressions.Regex.Matches(sitemap, "<loc>http://localhost(/mining[^<]*)</loc>").Select(m => m.Groups[1].Value).ToList();
+        // Cards come from the comparison page: the sitemap leaves out the ones Google declined.
+        var paths = System.Text.RegularExpressions.Regex.Matches((await Get("/mining")).Html, """<th scope="row"><a href="(/mining/[^"]+)">""")
+            .Select(m => m.Groups[1].Value).Prepend("/mining").ToList();
         Assert.Equal(32, paths.Count);
         foreach (var path in paths)
         {
@@ -546,12 +551,66 @@ public sealed class SitePagesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_guide_shows_whats_left_after_electricity_and_where_other_apps_fit()
+    {
+        var (status, html) = await Get("/earn-money-with-idle-computer");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("<title>How to earn money with your idle computer | Otium</title>", html);
+        Assert.Contains("<h1 class=\"mt-14\">How to earn money with your idle computer</h1>", html);
+        Assert.Contains("""<link rel="canonical" href="http://localhost/earn-money-with-idle-computer">""", html);
+        // An RTX 4090 at $9.94 a day and 400 W, 16 hours a day for 30 days: $199 with free power, $170 at $0.15/kWh (the same
+        // as its own page), $141 at $0.30.
+        Assert.Contains("""<tr><th scope="row"><a href="/mining/rtx-4090">RTX 4090</a></th><td>$199</td><td>$170</td><td>$141</td></tr>""", html);
+        Assert.Contains("<strong>about $170 a month</strong> after electricity at $0.15/kWh", html);
+        Assert.Contains("uses 400 W while it mines, so 16 hours take 6.4 kWh. At $0.15/kWh that's $0.96 of electricity.", html);
+        Assert.Contains("""<a href="https://docs.vast.ai/documentation/host/hosting-overview" rel="nofollow">""", html);
+        Assert.Contains("\"@type\":\"FAQPage\"", html);
+
+        // Found from every page's footer, the front page, the selling page and the sitemap, dated by today's prices.
+        var home = (await Get("/")).Html;
+        Assert.Contains("""<a href="/earn-money-with-idle-computer">Earn with an idle PC</a>""", home);
+        Assert.Contains("""<a href="/earn-money-with-idle-computer">What an idle PC really earns</a>""", home);
+        Assert.Contains("""<a href="/earn-money-with-idle-computer">How to earn money with your idle computer</a>""", (await Get("/sell-computing-power")).Html);
+        Assert.Contains("<url><loc>http://localhost/earn-money-with-idle-computer</loc><lastmod>2026-10-18T15:00:00Z</lastmod></url>",
+            (await Get("/sitemap.xml")).Html);
+    }
+
+    [Fact]
+    public async Task Card_pages_google_declined_stay_out_of_google_and_the_sitemap_but_still_work()
+    {
+        const string google = """<meta name="googlebot" content="noindex, follow">""";
+        var sitemap = (await Get("/sitemap.xml")).Html;
+
+        var (status, declined) = await Get("/mining/rtx-3070");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains(google, declined);
+        Assert.Contains("""<link rel="canonical" href="http://localhost/mining/rtx-3070">""", declined); // other search engines may index it
+        Assert.DoesNotContain("<loc>http://localhost/mining/rtx-3070</loc>", sitemap);
+
+        Assert.DoesNotContain(google, (await Get("/mining/rtx-3080")).Html);
+        Assert.Contains("<loc>http://localhost/mining/rtx-3080</loc>", sitemap);
+        Assert.Equal(17, System.Text.RegularExpressions.Regex.Matches(sitemap, "<loc>http://localhost/mining").Count); // /mining and 16 cards
+        Assert.Contains("""<a href="/mining/rtx-3070">""", (await Get("/mining")).Html);
+    }
+
+    [Fact]
+    public async Task Without_coin_prices_the_guide_still_answers()
+    {
+        _feed.Fail = true;
+        var (status, html) = await Get("/earn-money-with-idle-computer");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("How much depends almost entirely on your graphics card and your electricity price.", html);
+        Assert.Contains("Today's coin prices aren't available right now.", html);
+    }
+
+    [Fact]
     public async Task Only_known_comparisons_exist()
     {
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/compare/kryptex")).Status);
         var sitemap = (await Get("/sitemap.xml")).Html;
         Assert.Contains("<loc>http://localhost/antivirus</loc>", sitemap);
-        foreach (var slug in new[] { "nicehash", "salad", "honeygain", "packetstream", "grass" })
+        foreach (var slug in new[] { "nicehash", "salad", "idleshare", "honeygain", "packetstream", "grass" })
             Assert.Contains($"<loc>http://localhost/compare/{slug}</loc>", sitemap);
     }
 

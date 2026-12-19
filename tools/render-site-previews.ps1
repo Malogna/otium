@@ -29,9 +29,9 @@ $jpeg = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object Mime
 $settings = [Drawing.Imaging.EncoderParameters]::new(1)
 $settings.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]$Quality)
 
-# Every mining page in the sitemap: /mining itself and one per graphics card.
-[xml]$sitemap = (Invoke-WebRequest "$BaseUrl/sitemap.xml" -UseBasicParsing).Content
-$paths = $sitemap.urlset.url.loc | ForEach-Object { ([Uri]$_).AbsolutePath } | Where-Object { $_ -like "/mining*" }
+# Every mining page: /mining itself and one per graphics card it links (the sitemap leaves out the cards Google declined).
+$index = (Invoke-WebRequest "$BaseUrl/mining" -UseBasicParsing).Content
+$paths = @("/mining") + @([regex]::Matches($index, 'href="(/mining/[a-z0-9-]+)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
 
 try {
     foreach ($path in $paths) {

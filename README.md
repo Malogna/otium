@@ -7,6 +7,9 @@ up, switches coins for you and steps aside the moment you touch the mouse.
 **[Download at otium.lol](https://otium.lol/download)** (it starts the installer for your system) · Windows · macOS and
 Linux (beta) · **[Join our Discord](https://discord.gg/4FtFDrz97t)**
 
+What it pays: [what an idle computer really earns](https://otium.lol/earn-money-with-idle-computer) ·
+[every graphics card today](https://otium.lol/mining) · [selling unused bandwidth](https://otium.lol/sell-bandwidth)
+
 <table>
   <tr>
     <td width="50%">

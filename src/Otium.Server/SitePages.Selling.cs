@@ -113,7 +113,7 @@ internal static partial class SitePages
                     <div class="panel">
                       <span class="label">Sell idle processing power</span>
                       <h1 class="mt-14">Sell your PC's idle processing power</h1>
-                      <p class="lead">Your graphics card and processor sit idle most of the day. Otium puts them to work while you're away, mining whichever coin pays your hardware the most, and the pool pays your own wallet directly. It stops within a second when you're back.</p>
+                      <p class="lead">Your graphics card and processor sit idle most of the day. Otium earns money with them while you're away, mining whichever coin pays your hardware the most, and the pool pays your own wallet directly. It stops within a second when you're back.</p>
                       <div class="actions"><a class="button" href="/download"><span data-download-label>Download Otium</span></a><a class="button ghost" href="/mining">What your card earns</a></div>
                     </div>
                     <div class="panel wide">
@@ -128,7 +128,7 @@ internal static partial class SitePages
                         <li><strong>Renting out your graphics card</strong> on a GPU marketplace, where customers pay by the hour for your card. It usually means leaving the PC to a customer for as long as they rent it.</li>
                         <li><strong>Volunteer computing</strong> such as BOINC, which donates your idle time to science and doesn't pay.</li>
                       </ul>
-                      <p>Many of the services that once paid for idle CPU time have closed. Mining is what still works on an ordinary PC.</p>
+                      <p>Many of the services that once paid for idle CPU time have closed. Mining is what still works on an ordinary PC. <a href="{GuidePath}">How to earn money with your idle computer</a> compares every way, with what's left after electricity.</p>
                     </div>
                     <div class="panel">
                       <h2>How Otium does it</h2>
@@ -139,7 +139,7 @@ internal static partial class SitePages
                         <li>Otium's fee is {fee} of mining time. The mining software's and pool's fees are listed on the front page.</li>
                         <li>It can also <a href="/sell-bandwidth">sell your unused bandwidth</a>, in the same app.</li>
                       </ul>
-                      <p>Weighing up other apps? <a href="/compare/nicehash">Otium vs NiceHash</a> · <a href="/compare/salad">Otium vs Salad</a></p>
+                      <p>Weighing up other apps? <a href="/compare/nicehash">Otium vs NiceHash</a> · <a href="/compare/salad">Otium vs Salad</a> · <a href="/compare/idleshare">Otium vs IdleShare</a></p>
                       <p class="muted">Antivirus tools flag every miner, so you'll allow one folder. <a href="/antivirus">Why, and how</a></p>
                     </div>
                     <div class="panel">
