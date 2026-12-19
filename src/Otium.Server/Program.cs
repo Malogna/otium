@@ -518,7 +518,17 @@ app.MapGet("/pearl", async (HttpRequest request, IOptions<FeeOptions> fees, IOpt
     return Results.Content(SitePages.Pearl(SitePages.Earnings(gpu, policy), SitePages.AvailableLegalPages(site.Value.PagesDirectory),
         PublicBase(request, referral)), "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
-// For what people search before they know Otium: selling unused bandwidth and idle processing power.
+// For what people search before they know Otium: earning money with an idle computer, and selling unused bandwidth and
+// idle processing power.
+app.MapGet("/earn-money-with-idle-computer", async (HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site,
+    IOptions<ReferralOptions> referral, GpuPolicyService gpuPolicy, RealEarningsService realEarnings, ILogger<Program> logger, CancellationToken ct) =>
+{
+    var policy = Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms());
+    var gpu = await SiteGpuPolicy(gpuPolicy, logger, ct);
+    return Results.Content(SitePages.EarnGuide(policy, SitePages.Earnings(gpu, policy), gpu?.GeneratedAt,
+        SitePages.SharingFor(request.Headers["CF-IPCountry"].ToString(), policy, realEarnings.Get()),
+        SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
 app.MapGet("/sell-bandwidth", (HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
     RealEarningsService realEarnings) =>
 {

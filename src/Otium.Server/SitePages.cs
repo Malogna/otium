@@ -377,7 +377,7 @@ internal static partial class SitePages
                 <a class="brand" href="/"><img src="{{SiteAssets.Url("otium.svg")}}" alt="" width="30" height="30">Otium</a>
                 <p>Your computer works the night shift, and you get paid. <i>Otium</i> is Latin for leisure.</p>
               </div>
-              <nav aria-label="Earn"><span class="label">Earn</span><a href="/sell-computing-power">Sell processing power</a><a href="/sell-bandwidth">Sell bandwidth</a><a href="/mining">Graphics cards</a><a href="/pearl">What is Pearl?</a></nav>
+              <nav aria-label="Earn"><span class="label">Earn</span><a href="{{GuidePath}}">Earn with an idle PC</a><a href="/sell-computing-power">Sell processing power</a><a href="/sell-bandwidth">Sell bandwidth</a><a href="/mining">Graphics cards</a><a href="/pearl">What is Pearl?</a></nav>
               <nav aria-label="Compare"><span class="label">Compare</span>{{ComparisonLinks}}</nav>
               <nav aria-label="Help"><span class="label">Help</span><a href="{{HelpUrl}}">Help</a><a href="/antivirus">Antivirus help</a><a href="{{Core.AppIdentity.DiscordUrl}}">Discord</a>{{ContactLink}}</nav>
               <nav aria-label="Project"><span class="label">Project</span>{{string.Concat(legalLinks.Select(p => $"""<a href="/{p}">{Capitalize(p)}</a>"""))}}<a href="https://github.com/Malogna/otium">Source code</a><a href="https://github.com/Malogna/otium/releases">Releases</a></nav>
@@ -408,8 +408,8 @@ internal static partial class SitePages
 
         """.ReplaceLineEndings("\n");
 
-    /// <summary>The pages that show today's coin prices, so they change every day: the front page and the mining pages.</summary>
-    public static IEnumerable<string> PricedPaths => MiningPaths.Prepend("/").Append("/sell-computing-power");
+    /// <summary>The pages that show today's coin prices, so they change every day: the front page, the guide and the mining pages.</summary>
+    public static IEnumerable<string> PricedPaths => MiningPaths.Prepend("/").Append(GuidePath).Append("/sell-computing-power");
 
     /// <summary>The pages worth finding: the priced pages, the download, Pearl, help and comparison pages, and whichever legal pages exist.</summary>
     public static IEnumerable<string> SitemapPaths(IEnumerable<string> legalLinks) =>
@@ -537,7 +537,7 @@ internal static partial class SitePages
                   <div class="wrap">
                     <div class="hero-copy">
                       <h1 id="hero-title">Your computer works the night shift. <span class="shift">You get paid.</span></h1>
-                      <p class="lede">Otium sells your PC's idle processing power, and unused bandwidth if you choose, while you're away. It pays your own wallet directly.</p>
+                      <p class="lede">Earn money with your idle computer. Otium sells your PC's processing power, and unused bandwidth if you choose, while you're away. It pays your own wallet directly.</p>
                       <div class="actions">
                         <a class="button" href="{download}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 3h2v10.2l3.6-3.6 1.4 1.4-6 6-6-6 1.4-1.4 3.6 3.6z"/><path fill="currentColor" d="M5 19h14v2H5z"/></svg><span data-download-label>Download Otium</span></a>
                         <a class="button ghost" href="#night-shift">How it works</a>
@@ -569,7 +569,7 @@ internal static partial class SitePages
                   <div class="wrap">
                     <div class="section-head reveal">
                       <div><span class="label">How it works</span><h2 id="shift-title">Set it up once. It works while you rest.</h2></div>
-                      <p>Otium tests your hardware, picks the coin that pays your card the most, and switches as prices change. You don't touch it again.</p>
+                      <p>Otium tests your hardware, picks the coin that pays your card the most, and switches as prices change. You don't touch it again. <a href="{GuidePath}">What an idle PC really earns</a></p>
                     </div>
                     <ol class="steps reveal">
                       <li class="step"><h3>Choose where to be paid</h3><p>Pick a coin and paste your wallet address. The default is USDT on TRON, which is worth a dollar and pays out from <span class="mono">1.5 USDT</span>.</p></li>
@@ -684,8 +684,8 @@ internal static partial class SitePages
                   </div>
                 </section>
             """;
-        const string description = "Otium sells your PC's idle processing power and, if you choose, unused internet bandwidth while you're away, paid to your own wallet. Windows, macOS, Linux.";
-        return Layout("Otium: sell your PC's idle processing power and bandwidth", description, body, legalLinks, downloadUrl, baseUrl, "/",
+        const string description = "Turn your idle computer into passive income. Otium sells your PC's unused processing power, and bandwidth if you choose, paid to your own wallet.";
+        return Layout("Otium: earn money with your idle CPU, GPU and bandwidth", description, body, legalLinks, downloadUrl, baseUrl, "/",
             head: StructuredData(baseUrl, description));
     }
 
@@ -722,7 +722,7 @@ internal static partial class SitePages
                 ["url"] = $"{root}/",
                 ["logo"] = root + SiteAssets.Url("icon.png"),
                 ["email"] = Core.AppIdentity.ContactEmail,
-                ["sameAs"] = new JsonArray("https://github.com/Malogna/otium", Core.AppIdentity.DiscordUrl),
+                ["sameAs"] = new JsonArray("https://github.com/Malogna/otium", Core.AppIdentity.DiscordUrl, "https://x.com/otium_software"),
             },
             new JsonObject
             {
