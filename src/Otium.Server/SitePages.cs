@@ -362,6 +362,7 @@ internal static partial class SitePages
               <nav class="nav-links" aria-label="Sections">
                 <a href="/#night-shift">How it works</a>
                 <a href="/mining">Graphics cards</a>
+                <a href="{{GuidePath}}">Idle PC guide</a>
                 <a href="/#fees">Fees</a>
                 <a href="/#questions">Questions</a>
               </nav>
@@ -377,7 +378,7 @@ internal static partial class SitePages
                 <a class="brand" href="/"><img src="{{SiteAssets.Url("otium.svg")}}" alt="" width="30" height="30">Otium</a>
                 <p>Your computer works the night shift, and you get paid. <i>Otium</i> is Latin for leisure.</p>
               </div>
-              <nav aria-label="Earn"><span class="label">Earn</span><a href="{{GuidePath}}">Earn with an idle PC</a><a href="/sell-computing-power">Sell processing power</a><a href="/sell-bandwidth">Sell bandwidth</a><a href="/mining">Graphics cards</a><a href="/pearl">What is Pearl?</a></nav>
+              <nav aria-label="Earn"><span class="label">Earn</span><a href="{{GuidePath}}">Earn with an idle PC</a><a href="/sell-computing-power">Sell processing power</a><a href="/sell-bandwidth">Sell bandwidth</a><a href="/mining">Graphics cards</a><a href="/mining/laptops">Laptop mining</a><a href="/mining/cpu">CPU mining</a><a href="/mining/amd">AMD cards</a><a href="/pearl">What is Pearl?</a></nav>
               <nav aria-label="Compare"><span class="label">Compare</span>{{ComparisonLinks}}</nav>
               <nav aria-label="Help"><span class="label">Help</span><a href="{{HelpUrl}}">Help</a><a href="/antivirus">Antivirus help</a><a href="{{Core.AppIdentity.DiscordUrl}}">Discord</a>{{ContactLink}}</nav>
               <nav aria-label="Project"><span class="label">Project</span>{{string.Concat(legalLinks.Select(p => $"""<a href="/{p}">{Capitalize(p)}</a>"""))}}<a href="https://github.com/Malogna/otium">Source code</a><a href="https://github.com/Malogna/otium/releases">Releases</a></nav>
@@ -408,22 +409,46 @@ internal static partial class SitePages
 
         """.ReplaceLineEndings("\n");
 
+    /// <summary>Hardware guide pages under /mining/ tailored to laptops, CPUs and AMD GPUs.</summary>
+    private static readonly string[] HardwareGuidePaths = ["/mining/laptops", "/mining/cpu", "/mining/amd"];
+
+    /// <summary>Reviewed dates (UTC yyyy-MM-dd) for static/evergreen pages in sitemap.xml.</summary>
+    private static readonly Dictionary<string, string> StaticLastMod = new(StringComparer.Ordinal)
+    {
+        ["/sell-bandwidth"] = "2026-12-20",
+        ["/pearl"] = "2026-12-20",
+        ["/antivirus"] = "2026-12-20",
+        ["/mining/laptops"] = "2026-12-20",
+        ["/mining/cpu"] = "2026-12-20",
+        ["/mining/amd"] = "2026-12-20",
+        ["/compare/nicehash"] = "2026-11-02",
+        ["/compare/salad"] = "2026-11-02",
+        ["/compare/idleshare"] = "2026-12-19",
+        ["/compare/honeygain"] = "2026-11-02",
+        ["/compare/packetstream"] = "2026-11-02",
+        ["/compare/grass"] = "2026-11-02",
+    };
+
     /// <summary>The pages that show today's coin prices, so they change every day: the front page, the guide and the mining pages.</summary>
     public static IEnumerable<string> PricedPaths => MiningPaths.Prepend("/").Append(GuidePath).Append("/sell-computing-power");
 
-    /// <summary>The pages worth finding: the priced pages, the download, Pearl, help and comparison pages, and whichever legal pages exist.</summary>
+    /// <summary>The pages worth finding: the priced pages, the hardware guides, download, Pearl, help and comparison pages, and whichever legal pages exist.</summary>
     public static IEnumerable<string> SitemapPaths(IEnumerable<string> legalLinks) =>
-        PricedPaths.Concat(["/sell-bandwidth", "/download", "/pearl", "/antivirus"]).Concat(ComparisonSlugs.Select(s => "/compare/" + s))
+        PricedPaths.Concat(HardwareGuidePaths).Concat(["/sell-bandwidth", "/download", "/pearl", "/antivirus"]).Concat(ComparisonSlugs.Select(s => "/compare/" + s))
             .Concat(legalLinks.Select(p => "/" + p));
 
-    /// <param name="pricesAt">When today's coin prices were read: the priced pages' last change, or null to leave it out.</param>
+    /// <param name="pricesAt">When today's coin prices were read: rounded to UTC date so lastmod doesn't churn every 10 minutes.</param>
     public static string Sitemap(string baseUrl, IEnumerable<string> legalLinks, DateTimeOffset? pricesAt = null)
     {
         var root = baseUrl.TrimEnd('/');
         var priced = PricedPaths.ToHashSet();
-        var lastmod = pricesAt?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        var priceDate = pricesAt?.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string LastModTag(string path) =>
+            priceDate is not null && priced.Contains(path) ? $"<lastmod>{priceDate}</lastmod>"
+            : StaticLastMod.TryGetValue(path, out var staticDate) ? $"<lastmod>{staticDate}</lastmod>"
+            : "";
         var urls = SitemapPaths(legalLinks)
-            .Select(p => $"  <url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc>{(lastmod is not null && priced.Contains(p) ? $"<lastmod>{lastmod}</lastmod>" : "")}</url>\n");
+            .Select(p => $"  <url><loc>{System.Security.SecurityElement.Escape(root + p)}</loc>{LastModTag(p)}</url>\n");
         return $"""
             <?xml version="1.0" encoding="UTF-8"?>
             <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -439,7 +464,7 @@ internal static partial class SitePages
     /// <param name="baseUrl">The site's public address, for search engines and link previews.</param>
     public static string Home(FeePolicy fees, string? downloadUrl, IEnumerable<string> legalLinks, string baseUrl,
         IReadOnlyList<CardEarnings>? earnings = null, DateTimeOffset? pricesAt = null, string? visitorCountry = null,
-        RealEarnings.RealEarningsSummary? real = null)
+        RealEarnings.RealEarningsSummary? real = null, string? latestVersion = null)
     {
         earnings ??= [];
         var download = E(downloadUrl ?? "#");
@@ -686,7 +711,7 @@ internal static partial class SitePages
             """;
         const string description = "Turn your idle computer into passive income. Otium sells your PC's unused processing power, and bandwidth if you choose, paid to your own wallet.";
         return Layout("Otium: earn money with your idle CPU, GPU and bandwidth", description, body, legalLinks, downloadUrl, baseUrl, "/",
-            head: StructuredData(baseUrl, description));
+            head: StructuredData(baseUrl, description, latestVersion));
     }
 
     /// <summary>"Questions" on the front page, also given to search engines as an FAQ. Answers are trusted HTML.</summary>
@@ -710,9 +735,29 @@ internal static partial class SitePages
     /// The front page's schema.org description for search engines: who makes Otium (with its GitHub and Discord), the
     /// app itself, and the questions.
     /// </summary>
-    private static string StructuredData(string baseUrl, string description)
+    private static string StructuredData(string baseUrl, string description, string? latestVersion = null)
     {
         var root = baseUrl.TrimEnd('/');
+        var app = new JsonObject
+        {
+            ["@type"] = "SoftwareApplication",
+            ["name"] = "Otium",
+            ["description"] = description,
+            ["url"] = $"{root}/",
+            ["image"] = root + SiteAssets.Url("og.png"),
+            ["applicationCategory"] = "UtilitiesApplication",
+            ["operatingSystem"] = "Windows, macOS, Linux",
+            ["downloadUrl"] = $"{root}/download",
+            ["offers"] = new JsonObject
+            {
+                ["@type"] = "Offer",
+                ["price"] = "0",
+                ["priceCurrency"] = "USD",
+            },
+            ["publisher"] = new JsonObject { ["@id"] = $"{root}/#organization" },
+        };
+        if (!string.IsNullOrWhiteSpace(latestVersion))
+            app["softwareVersion"] = latestVersion;
         return JsonLd(
             new JsonObject
             {
@@ -732,18 +777,7 @@ internal static partial class SitePages
                 ["url"] = $"{root}/",
                 ["publisher"] = new JsonObject { ["@id"] = $"{root}/#organization" },
             },
-            new JsonObject
-            {
-                ["@type"] = "SoftwareApplication",
-                ["name"] = "Otium",
-                ["description"] = description,
-                ["url"] = $"{root}/",
-                ["image"] = root + SiteAssets.Url("og.png"),
-                ["applicationCategory"] = "UtilitiesApplication",
-                ["operatingSystem"] = "Windows, macOS, Linux",
-                ["downloadUrl"] = $"{root}/download",
-                ["publisher"] = new JsonObject { ["@id"] = $"{root}/#organization" },
-            },
+            app,
             FaqPage(Faq.Select(q => (q.Question, q.AnswerHtml))));
     }
 

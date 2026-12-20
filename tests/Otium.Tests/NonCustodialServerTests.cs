@@ -553,6 +553,51 @@ public sealed class NonCustodialServerTests : IDisposable
             Assert.Null(Otium.Core.Availability.BlockedReason(open));
     }
 
+    [Fact]
+    public async Task Admin_summary_caches_external_lookups_and_keeps_sub_cent_analytics_precision()
+    {
+        _unmineable.Delay = TimeSpan.Zero;
+        var (device, _, _) = await Register(Usdt);
+        var before = _unmineable.AddressLookups;
+        var store = _factory.Services.GetRequiredService<Otium.Server.Data.OtiumStore>();
+        var accountId = store.FindDevice(device)!.AccountId;
+        var now = _time.GetUtcNow();
+        store.AddEarningsReport(device, accountId,
+            new EarningsReport(1, now.AddHours(-2), now.AddHours(-1), [new DeviceEarnings("sharing-aioz", "US", 3600, 0.0005, 0)]), now);
+
+        using var req1 = new HttpRequestMessage(HttpMethod.Get, "/admin/summary");
+        req1.Headers.Add("X-Admin-Token", AdminToken);
+        using var res1 = await _http.SendAsync(req1);
+        res1.EnsureSuccessStatusCode();
+        var body1 = await res1.Content.ReadAsStringAsync();
+
+        using var req2 = new HttpRequestMessage(HttpMethod.Get, "/admin/summary");
+        req2.Headers.Add("X-Admin-Token", AdminToken);
+        using var res2 = await _http.SendAsync(req2);
+        res2.EnsureSuccessStatusCode();
+
+        // Second call within 90s reuses the cached external snapshot.
+        Assert.Equal(before + 1, _unmineable.AddressLookups);
+        using var doc = JsonDocument.Parse(body1);
+        Assert.True(doc.RootElement.TryGetProperty("sharingFees", out _));
+        var aioz = doc.RootElement.GetProperty("analytics").GetProperty("byKind").EnumerateArray()
+            .Single(e => e.GetProperty("kind").GetString() == "sharing-aioz");
+        Assert.Equal(0.0005, aioz.GetProperty("userUsd").GetDouble());
+    }
+
+    [Fact]
+    public async Task Account_summary_flags_other_active_accounts_with_the_same_wallet()
+    {
+        var sharedWallet = "USDT:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+        var a = await Register(sharedWallet);
+        var aSummary = (await a.Response.Content.ReadFromJsonAsync<AccountSummary>())!;
+        Assert.False(aSummary.OtherAccountsWithSameWallet);
+
+        var b = await Register(sharedWallet);
+        var bSummary = (await b.Response.Content.ReadFromJsonAsync<AccountSummary>())!;
+        Assert.True(bSummary.OtherAccountsWithSameWallet);
+    }
+
     /// <summary>unMineable as seen through its API: every address has an account, rewarded as set per target.</summary>
     internal sealed class FakeUnmineable : IUnmineableApi
     {

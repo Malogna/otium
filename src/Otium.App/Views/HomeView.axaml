@@ -453,9 +453,9 @@
                                     <Border Classes="iconBadge" VerticalAlignment="Top"><Path Classes="icon" Data="{StaticResource IconShield}" /></Border>
                                     <StackPanel Grid.Column="1" Margin="14,0,0,0" Spacing="10">
                                         <StackPanel Spacing="2">
-                                            <TextBlock Classes="h2" Text="Protect your balance" />
+                                            <TextBlock Classes="h2" Text="{Binding EmailSuggestionTitle}" />
                                             <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap"
-                                                       Text="Add your email so your money is safe if you reinstall or switch computers. You'll need it to cash out, and it lets your other PCs earn into the same balance." />
+                                                       Text="{Binding EmailSuggestionText}" />
                                         </StackPanel>
                                         <views:EmailSignInView DataContext="{Binding SignIn}" />
                                     </StackPanel>

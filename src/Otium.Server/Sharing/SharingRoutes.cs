@@ -67,6 +67,9 @@ public sealed class SharingOptions
     /// <summary>Tempo's JSON-RPC, read for fee payments arriving at <see cref="FeeRecipient"/> (Tempo's own public node by default).</summary>
     public string TempoRpcUrl { get; set; } = "https://rpc.tempo.xyz";
 
+    /// <summary>Backup Tempo JSON-RPC used when <see cref="TempoRpcUrl"/> returns 403/429/5xx or fails to connect.</summary>
+    public string? TempoFallbackRpcUrl { get; set; } = "https://api.tempo.xyz/rpc";
+
     /// <summary>Blocks asked for in one eth_getLogs request.</summary>
     public int TempoBlocksPerQuery { get; set; } = 10_000;
 

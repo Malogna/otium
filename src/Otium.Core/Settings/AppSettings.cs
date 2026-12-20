@@ -295,6 +295,9 @@ public sealed class AccountState
 
     public int DeviceCount { get; set; } = 1;
 
+    /// <summary>True when another active Otium account uses the same payout address and this account has no email yet.</summary>
+    public bool OtherAccountsWithSameWallet { get; set; }
+
     /// <summary>Operator wallet to mine to in balance mode, as announced by the server.</summary>
     public string? PoolWallet { get; set; }
 

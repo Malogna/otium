@@ -660,7 +660,8 @@ public sealed class AccountService(
             AiozUsd: aiozPrice.Current,
             // Otium's sharing fee address and rate, for the networks the app pays out itself (AIOZ).
             SharingFeeAddress: sharingOptions.Value.ValidFeeRecipient,
-            SharingFeeBps: sharingOptions.Value.EffectiveFeeBps(feeOptions.Value.FeePercent));
+            SharingFeeBps: sharingOptions.Value.EffectiveFeeBps(feeOptions.Value.FeePercent),
+            OtherAccountsWithSameWallet: account.Email is null && account.OwnWallet is { } w && store.HasOtherActiveAccountWithWallet(w, account.AccountId));
         return deviceId is null ? summary : WithFeeGrant(summary, deviceId, now);
     }
 

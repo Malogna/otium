@@ -64,7 +64,9 @@ public static class ProblemReportBuilder
 
         var sharing = host.Bandwidth.Snapshot;
         Line("");
-        Line($"Internet sharing: {sharing.State}, \"{sharing.StatusText}\"{(sharing.Earnings is { } e ? $", {e}" : "")}");
+        Line($"Internet sharing: {sharing.State}, \"{sharing.StatusText}\"{(sharing.Earnings is { } e ? $", {e}" : "")}{(sharing.Activity is { Length: > 0 } act ? $", {act}" : "")}");
+        if (!string.IsNullOrWhiteSpace(sharing.Detail))
+            Line($"  detail: {sharing.Detail}");
         // The node's own MYST figures only; its payout (Polygon) address is left out like every other address.
         if (host.Mysterium?.Snapshot is { } myst)
             Line($"Mysterium sharing: on {s.MysteriumEnabled}, {myst.State}, \"{myst.StatusText}\"{(myst.Earnings is { } me ? $", {me}" : "")}");

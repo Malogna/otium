@@ -447,6 +447,31 @@ public sealed class SharingRouteTests : IDisposable
         Assert.Equal("0x0000000000000000000000005aaeb6053f3e94c9b9a09f33669435e7ef1beaed", filter.GetProperty("topics")[2][0].GetString());
     }
 
+    private sealed class SequenceHandler(Func<HttpRequestMessage, int, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        public List<Uri> Uris { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Uris.Add(request.RequestUri!);
+            return Task.FromResult(responder(request, Uris.Count));
+        }
+    }
+
+    [Fact]
+    public async Task Tempo_rpc_falls_back_when_the_primary_refuses_with_403()
+    {
+        var handler = new SequenceHandler((_, call) => call == 1
+            ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("RBAC: access denied") }
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"jsonrpc":"2.0","id":1,"result":"0x10"}""") });
+        var client = new TempoRpcClient(new HttpClient(handler), Options.Create(new SharingOptions()));
+
+        var block = await client.GetBlockNumberAsync(CancellationToken.None);
+
+        Assert.Equal(16, block);
+        Assert.Equal(["https://rpc.tempo.xyz/", "https://api.tempo.xyz/rpc"], handler.Uris.Select(u => u.ToString()));
+    }
+
     private Task<SharingRoute> Ask(SharingRouteService service, Session session, long available, long reserved) =>
         service.RouteAsync(session, new SharingRouteRequest(available, Refund, reserved), null, CancellationToken.None);
 

@@ -61,7 +61,8 @@ public sealed record AccountSummary(
     double? MystUsd = null,
     double? AiozUsd = null,
     string? SharingFeeAddress = null,
-    int? SharingFeeBps = null);
+    int? SharingFeeBps = null,
+    bool OtherAccountsWithSameWallet = false);
 
 /// <summary>
 /// A referred friend's app: how much of Otium's fee it has mined for the person who invited them so far (an estimate

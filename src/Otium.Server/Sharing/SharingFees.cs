@@ -72,11 +72,42 @@ public sealed class TempoRpcClient(HttpClient http, IOptions<SharingOptions> opt
     private async Task<JsonDocument> CallAsync(string method, JsonArray parameters, CancellationToken ct)
     {
         var body = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = method, ["params"] = parameters };
-        using var response = await http.PostAsync(options.Value.TempoRpcUrl,
-            new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), ct);
+        var payload = body.ToJsonString();
+        var primary = options.Value.TempoRpcUrl;
+        var fallback = options.Value.TempoFallbackRpcUrl;
+        var hasFallback = !string.IsNullOrWhiteSpace(fallback) && !string.Equals(primary.TrimEnd('/'), fallback.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            return await SendRpcAsync(primary, method, payload, ct);
+        }
+        catch (HttpRequestException e) when (hasFallback && ShouldFallback(e.StatusCode))
+        {
+            return await SendRpcAsync(fallback!, method, payload, ct);
+        }
+        catch (TaskCanceledException) when (hasFallback && !ct.IsCancellationRequested)
+        {
+            return await SendRpcAsync(fallback!, method, payload, ct);
+        }
+    }
+
+    private static bool ShouldFallback(System.Net.HttpStatusCode? status) =>
+        status is null
+            or System.Net.HttpStatusCode.Forbidden
+            or System.Net.HttpStatusCode.TooManyRequests
+            || (int)status >= 500;
+
+    private async Task<JsonDocument> SendRpcAsync(string url, string method, string payload, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.UserAgent.ParseAdd("Otium-Server");
+        using var response = await http.SendAsync(request, ct);
         var json = await response.Content.ReadAsStringAsync(ct);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Tempo's RPC refused {method} ({(int)response.StatusCode}): {RelayClient.Trim(json)}");
+            throw new HttpRequestException($"Tempo's RPC refused {method} ({(int)response.StatusCode}): {RelayClient.Trim(json)}", null, response.StatusCode);
         var doc = JsonDocument.Parse(json);
         if (doc.RootElement.TryGetProperty("error", out var error))
         {
@@ -216,17 +247,38 @@ public sealed class SharingFees(OtiumStore store, ITempoTransfers tempo, IOption
 /// <summary>Reads Tempo for Otium's sharing fees every few minutes.</summary>
 public sealed class SharingFeeWatcher(SharingFees fees, TimeProvider time, ILogger<SharingFeeWatcher> logger) : BackgroundService
 {
+    private readonly Lock _gate = new();
+    private DateTimeOffset? _lastScanAt;
+    private DateTimeOffset? _lastSuccessAt;
+    private string? _lastError;
+
+    public DateTimeOffset? LastScanAt { get { lock (_gate) return _lastScanAt; } }
+    public DateTimeOffset? LastSuccessAt { get { lock (_gate) return _lastSuccessAt; } }
+    public string? LastError { get { lock (_gate) return _lastError; } }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Delay(TimeSpan.FromMinutes(1), time, stoppingToken);
         while (!stoppingToken.IsCancellationRequested)
         {
+            var scanAt = time.GetUtcNow();
             try
             {
                 await fees.ScanAsync(stoppingToken);
+                lock (_gate)
+                {
+                    _lastScanAt = scanAt;
+                    _lastSuccessAt = time.GetUtcNow();
+                    _lastError = null;
+                }
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
             {
+                lock (_gate)
+                {
+                    _lastScanAt = scanAt;
+                    _lastError = e.Message;
+                }
                 logger.LogWarning(e, "Tempo couldn't be read; sharing fees aren't checked (payouts carry on) until it can");
             }
             await Task.Delay(TimeSpan.FromMinutes(3), time, stoppingToken);

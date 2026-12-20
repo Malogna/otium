@@ -489,6 +489,18 @@ public sealed class OtiumStore
             WHERE substr(own_wallet, instr(own_wallet, ':') + 1) = $a AND referred_by IS NOT NULL AND account_id <> $d
             """, ("$a", address), ("$d", exceptAccountId)) > 0;
 
+    /// <summary>True when another active (non-merged, non-deleted) account uses the same payout address.</summary>
+    public bool HasOtherActiveAccountWithWallet(string ownWallet, string excludeAccountId)
+    {
+        var colon = ownWallet.IndexOf(':');
+        var address = colon >= 0 ? ownWallet[(colon + 1)..] : ownWallet;
+        return Scalar<long>("""
+            SELECT COUNT(*) FROM accounts
+            WHERE substr(own_wallet, instr(own_wallet, ':') + 1) = $a
+              AND merged_into IS NULL AND deleted_at IS NULL AND account_id <> $d
+            """, ("$a", address), ("$d", excludeAccountId)) > 0;
+    }
+
     public IReadOnlyList<AccountRecord> FindReferees(string code) =>
         QueryAccounts("SELECT * FROM accounts WHERE referred_by = $p AND merged_into IS NULL", ("$p", code));
 
@@ -2067,7 +2079,7 @@ public sealed class OtiumStore
         var connection = new SqliteConnection(_connectionString);
         connection.Open();
         using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout = 5000;";
+        pragma.CommandText = "PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL;";
         pragma.ExecuteNonQuery();
         return connection;
     }

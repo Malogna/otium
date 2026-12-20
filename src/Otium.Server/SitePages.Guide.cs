@@ -106,7 +106,7 @@ internal static partial class SitePages
                       <span class="label">Guide</span>
                       <h1 class="mt-14">How to earn money with your idle computer</h1>
                       <p class="lead">Your computer's idle power is worth money if it has a gaming graphics card: it can mine, or run paid jobs for other people, while you sleep or work. That makes it one of the few kinds of passive income you may already own the equipment for. {answer}</p>
-                      <p>Without a gaming graphics card, the processor earns cents a day and sharing unused internet bandwidth adds {sharingText}, less when buyers use your connection little.</p>
+                      <p>Without a gaming graphics card, the processor earns cents a day and sharing unused internet bandwidth adds {sharingText}, less when buyers use your connection little. See our guides for <a href="/mining/laptops">laptop mining</a>, <a href="/mining/cpu">CPU mining</a> and <a href="/mining/amd">AMD Radeon cards</a>.</p>
                       <div class="actions"><a class="button" href="/download"><span data-download-label>Download Otium</span></a><a class="button ghost" href="/mining">What your card earns</a></div>
                       <p class="fine">We make Otium, one of the apps below. Where another app suits you better, this page says so.</p>
                     </div>
@@ -166,9 +166,14 @@ internal static partial class SitePages
                 </section>
             """;
         var root = baseUrl.TrimEnd('/');
-        return Layout("How to earn money with your idle computer | Otium",
-            "What idle CPU and GPU power really earns today, after electricity, and the ways to make passive income with a PC while you're not using it.",
+        var title = "How to earn money with your idle computer | Otium";
+        var description = "What idle CPU and GPU power really earns today, after electricity, and the ways to make passive income with a PC while you're not using it.";
+        var modified = (pricesAt?.UtcDateTime ?? new DateTime(2026, 12, 19)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return Layout(title, description,
             body, legalLinks, "/download", baseUrl, GuidePath,
-            head: JsonLd(Breadcrumbs(root, ("Otium", "/"), ("Earn money with an idle computer", GuidePath)), FaqPage(questions)));
+            head: JsonLd(
+                Breadcrumbs(root, ("Otium", "/"), ("Earn money with an idle computer", GuidePath)),
+                Article(root, title, description, GuidePath, "2026-12-19", modified),
+                FaqPage(questions)));
     }
 }

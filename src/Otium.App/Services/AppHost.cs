@@ -1853,6 +1853,7 @@ public sealed class AppHost : IAsyncDisposable
         account.WorkerId = summary.WorkerId;
         account.Email = summary.Email;
         account.DeviceCount = summary.DeviceCount;
+        account.OtherAccountsWithSameWallet = summary.OtherAccountsWithSameWallet;
         account.PoolWallet = ValidWalletOrNull(summary.PoolWallet);
         account.AvailableUsd = summary.Balance.AvailableUsd;
         account.PendingUsd = summary.Balance.PendingUsd;

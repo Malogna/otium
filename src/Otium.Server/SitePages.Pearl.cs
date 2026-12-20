@@ -8,7 +8,7 @@ namespace Otium.Server;
 /// </summary>
 internal static partial class SitePages
 {
-    private const string PearlChecked = "20 October 2026";
+    private const string PearlChecked = "20 December 2026";
 
     private static readonly (string Question, string AnswerHtml)[] PearlFaq =
     [
@@ -18,10 +18,13 @@ internal static partial class SitePages
         ("What happens to my card if Pearl changes its rules?", "Pearl's planned FP8 upgrade would only let whitelisted GPUs mine, and its specification names NVIDIA's data-centre chips. If that happens, Otium moves your card to the next coin that pays it the most, by itself."),
     ];
 
-    public static string Pearl(IReadOnlyList<CardEarnings> earnings, IEnumerable<string> legalLinks, string baseUrl)
+    public static string Pearl(IReadOnlyList<CardEarnings> earnings, IEnumerable<string> legalLinks, string baseUrl, DateTimeOffset? pricesAt = null)
     {
         var top = MiningCardList.Select(c => (Card: c, PerDay: PearlPerDay(c, earnings))).Where(c => c.PerDay is not null)
             .OrderByDescending(c => c.PerDay).Take(3).ToList();
+        var asOfMonth = pricesAt is { } at
+            ? $"as of {at.UtcDateTime.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}"
+            : "today";
         var today = top.Count == 0
             ? """<p>Today's coin prices aren't available right now. <a href="/mining">The graphics card list</a> shows typical speeds and power.</p>"""
             : $"""<p>At today's price, after every fee and before electricity: {string.Join(", ", top.Select(t => $"""<a href="/mining/{t.Card.Slug}">{E(t.Card.Name)}</a> {Usd(t.PerDay!.Value)} a day"""))}. <a href="/mining">Every card</a></p>""";
@@ -45,7 +48,7 @@ internal static partial class SitePages
                     <div class="panel">
                       <span class="label">Pearl (PRL)</span>
                       <h1 class="mt-14">What is Pearl, and why does it pay gaming cards so well?</h1>
-                      <p class="lead">Pearl is a cryptocurrency whose mining is matrix multiplication, the same arithmetic AI models run on. That's why NVIDIA graphics cards with tensor cores mine it well, and why it's the best-paying coin for most of them in October 2026.</p>
+                      <p class="lead">Pearl is a cryptocurrency whose mining is matrix multiplication, the same arithmetic AI models run on. That's why NVIDIA graphics cards with tensor cores mine it well, and why it's the best-paying coin for most of them {asOfMonth}.</p>
                       {today}
                     </div>
                     <div class="panel">
@@ -87,9 +90,14 @@ internal static partial class SitePages
                 </section>
             """;
         var root = baseUrl.TrimEnd('/');
-        return Layout("What is Pearl (PRL)? Proof-of-useful-work mining explained",
-            "Pearl (PRL) is a proof-of-useful-work coin mined with AI-style matrix math, best on NVIDIA cards. How it works, what it pays today, and its risks.",
+        var title = "What is Pearl (PRL)? Proof-of-useful-work mining explained";
+        var description = "Pearl (PRL) is a proof-of-useful-work coin mined with AI-style matrix math, best on NVIDIA cards. How it works, what it pays today, and its risks.";
+        var modified = (pricesAt?.UtcDateTime ?? new DateTime(2026, 12, 20)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return Layout(title, description,
             body, legalLinks, "/download", baseUrl, "/pearl",
-            head: JsonLd(Breadcrumbs(root, ("Otium", "/"), ("What is Pearl?", "/pearl")), FaqPage(PearlFaq)));
+            head: JsonLd(
+                Breadcrumbs(root, ("Otium", "/"), ("What is Pearl?", "/pearl")),
+                Article(root, title, description, "/pearl", "2026-10-20", modified),
+                FaqPage(PearlFaq)));
     }
 }

@@ -118,8 +118,10 @@ builder.Services.AddSingleton<Otium.Server.Sharing.SharingRouteService>();
 // Otium's sharing fee is paid by the app on Tempo; the server reads Tempo to see that it arrived.
 builder.Services.AddHttpClient<Otium.Server.Sharing.ITempoTransfers, Otium.Server.Sharing.TempoRpcClient>();
 builder.Services.AddSingleton<Otium.Server.Sharing.SharingFees>();
+builder.Services.AddSingleton<Otium.Server.Sharing.SharingFeeWatcher>();
+builder.Services.AddSingleton<AdminExternalSnapshotCache>();
 if (!builder.Configuration.GetValue<bool>("DisableBackgroundJobs"))
-    builder.Services.AddHostedService<Otium.Server.Sharing.SharingFeeWatcher>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<Otium.Server.Sharing.SharingFeeWatcher>());
 
 // The website's real numbers: opt-in earnings reports, and what the pools paid users' own addresses.
 builder.Services.Configure<RealEarningsOptions>(builder.Configuration.GetSection(RealEarningsOptions.Section));
@@ -472,27 +474,60 @@ async Task<Otium.Core.Switching.GpuPolicy?> SiteGpuPolicy(GpuPolicyService gpuPo
 }
 
 app.MapGet("/", async (HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
-    GpuPolicyService gpuPolicy, RealEarningsService realEarnings, ILogger<Program> logger, CancellationToken ct) =>
+    GpuPolicyService gpuPolicy, RealEarningsService realEarnings, ReleaseDownloads downloads, ILogger<Program> logger, CancellationToken ct) =>
 {
     var policy = Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms());
     var gpu = await SiteGpuPolicy(gpuPolicy, logger, ct);
+    string? latestVersion = null;
+    try
+    {
+        latestVersion = (await downloads.LatestAsync(ct))?.Version;
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException && !ct.IsCancellationRequested)
+    {
+        logger.LogWarning(e, "Latest release lookup unavailable for homepage schema");
+    }
     var html = SitePages.Home(policy, "/download", SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral),
         SitePages.Earnings(gpu, policy), gpu?.GeneratedAt,
         // Cloudflare's visitor country, for the local electricity price. Only Cloudflare reaches the server in production
         // (Caddyfile.cloudflare turns everyone else away); anyone sending it themselves only changes their own estimate.
         request.Headers["CF-IPCountry"].ToString(),
-        realEarnings.Get());
+        realEarnings.Get(),
+        latestVersion);
     return Results.Content(html, "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
 
+// Non-country-personalized public pages can be cached briefly at the edge and in browsers.
+static void PublicCache(HttpResponse response) =>
+    response.Headers.CacheControl = "public, max-age=300, s-maxage=300";
+
 // What each graphics card earns mining: one page comparing them all, and one per card (/mining/rtx-4090; a card's id,
 // /mining/rtx4090, moves to its page for good).
-app.MapGet("/mining", async (HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
+app.MapGet("/mining", async (HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
     GpuPolicyService gpuPolicy, ILogger<Program> logger, CancellationToken ct) =>
 {
     var policy = Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms());
     var gpu = await SiteGpuPolicy(gpuPolicy, logger, ct);
+    PublicCache(response);
     return Results.Content(SitePages.MiningIndex(policy, SitePages.Earnings(gpu, policy), gpu?.GeneratedAt,
+        SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
+app.MapGet("/mining/laptops", (HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
+{
+    PublicCache(response);
+    return Results.Content(SitePages.LaptopMining(Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms()),
+        SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
+app.MapGet("/mining/cpu", (HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
+{
+    PublicCache(response);
+    return Results.Content(SitePages.CpuMining(Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms()),
+        SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
+app.MapGet("/mining/amd", (HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
+{
+    PublicCache(response);
+    return Results.Content(SitePages.AmdMining(Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms()),
         SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
 app.MapGet("/mining/{card}", async (string card, HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site,
@@ -510,13 +545,14 @@ app.MapGet("/mining/{card}", async (string card, HttpRequest request, IOptions<F
 }).RequireRateLimiting("per-ip");
 
 // What Pearl is, help with antivirus warnings, and Otium next to the apps people compare it with.
-app.MapGet("/pearl", async (HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
+app.MapGet("/pearl", async (HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral,
     GpuPolicyService gpuPolicy, ILogger<Program> logger, CancellationToken ct) =>
 {
     var policy = Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms());
     var gpu = await SiteGpuPolicy(gpuPolicy, logger, ct);
+    PublicCache(response);
     return Results.Content(SitePages.Pearl(SitePages.Earnings(gpu, policy), SitePages.AvailableLegalPages(site.Value.PagesDirectory),
-        PublicBase(request, referral)), "text/html; charset=utf-8");
+        PublicBase(request, referral), gpu?.GeneratedAt), "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
 // For what people search before they know Otium: earning money with an idle computer, and selling unused bandwidth and
 // idle processing power.
@@ -546,34 +582,44 @@ app.MapGet("/sell-computing-power", async (HttpRequest request, IOptions<FeeOpti
     return Results.Content(SitePages.SellComputingPower(policy, SitePages.Earnings(gpu, policy),
         SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
-app.MapGet("/antivirus", (HttpRequest request, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
-    Results.Content(SitePages.Antivirus(SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)),
-        "text/html; charset=utf-8")).RequireRateLimiting("per-ip");
-app.MapGet("/compare/{other}", (string other, HttpRequest request, IOptions<FeeOptions> fees, IOptions<SiteOptions> site,
+app.MapGet("/antivirus", (HttpRequest request, HttpResponse response, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
+{
+    PublicCache(response);
+    return Results.Content(SitePages.Antivirus(SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)),
+        "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
+app.MapGet("/compare/{other}", (string other, HttpRequest request, HttpResponse response, IOptions<FeeOptions> fees, IOptions<SiteOptions> site,
     IOptions<ReferralOptions> referral) =>
-    SitePages.ComparisonSlugs.Contains(other)
-        ? Results.Content(SitePages.Compare(other, Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms()),
-            SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8")
-        : Results.NotFound()).RequireRateLimiting("per-ip");
+{
+    if (!SitePages.ComparisonSlugs.Contains(other))
+        return Results.NotFound();
+    PublicCache(response);
+    return Results.Content(SitePages.Compare(other, Otium.Core.Fees.FeePolicy.FromTerms(fees.Value.ToTerms()),
+        SitePages.AvailableLegalPages(site.Value.PagesDirectory), PublicBase(request, referral)), "text/html; charset=utf-8");
+}).RequireRateLimiting("per-ip");
 
-app.MapGet("/{page:regex(^(privacy|terms)$)}", (string page, HttpRequest request, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
+app.MapGet("/{page:regex(^(privacy|terms)$)}", (string page, HttpRequest request, HttpResponse response, IOptions<SiteOptions> site, IOptions<ReferralOptions> referral) =>
 {
     var directory = site.Value.PagesDirectory;
     var file = Path.Combine(directory, $"{page}.html");
-    return File.Exists(file)
-        ? Results.Content(SitePages.Legal(page, File.ReadAllText(file), SitePages.AvailableLegalPages(directory), "/download", PublicBase(request, referral)),
-            "text/html; charset=utf-8")
-        : Results.NotFound();
+    if (!File.Exists(file))
+        return Results.NotFound();
+    PublicCache(response);
+    return Results.Content(SitePages.Legal(page, File.ReadAllText(file), SitePages.AvailableLegalPages(directory), "/download", PublicBase(request, referral)),
+        "text/html; charset=utf-8");
 }).RequireRateLimiting("per-ip");
 
 // For search engines: what not to crawl, the pages worth finding (with when today's prices last changed the priced
 // ones), and IndexNow's key file, which proves the site's own server sent IndexNowService's notices.
 app.MapGet("/robots.txt", (HttpRequest request, IOptions<ReferralOptions> referral) =>
     Results.Text(SitePages.Robots(PublicBase(request, referral)), "text/plain; charset=utf-8")).RequireRateLimiting("per-ip");
-app.MapGet("/sitemap.xml", async (HttpRequest request, IOptions<ReferralOptions> referral, IOptions<SiteOptions> site,
+app.MapGet("/sitemap.xml", async (HttpRequest request, HttpResponse response, IOptions<ReferralOptions> referral, IOptions<SiteOptions> site,
     GpuPolicyService gpuPolicy, ILogger<Program> logger, CancellationToken ct) =>
-    Results.Text(SitePages.Sitemap(PublicBase(request, referral), SitePages.AvailableLegalPages(site.Value.PagesDirectory),
-        (await SiteGpuPolicy(gpuPolicy, logger, ct))?.GeneratedAt), "application/xml; charset=utf-8")).RequireRateLimiting("per-ip");
+{
+    PublicCache(response);
+    return Results.Text(SitePages.Sitemap(PublicBase(request, referral), SitePages.AvailableLegalPages(site.Value.PagesDirectory),
+        (await SiteGpuPolicy(gpuPolicy, logger, ct))?.GeneratedAt), "application/xml; charset=utf-8");
+}).RequireRateLimiting("per-ip");
 app.MapGet($"/{IndexNowService.Key}.txt", () => Results.Text(IndexNowService.Key, "text/plain; charset=utf-8"));
 
 app.MapGet("/site/{**path}", (string path, HttpContext context) =>
@@ -666,8 +712,10 @@ var admin = app.MapGroup("/admin").RequireRateLimiting("per-ip").AddEndpointFilt
 
 if (!custodial)
     admin.MapGet("/summary", (OtiumStore store, IUnmineableApi unmineable, IOptions<UnmineableOptions> options, IMystWallet myst,
-            MystSponsorService sponsor, PearlForkWatcher pearlFork, TimeProvider time, ILogger<Program> logger, CancellationToken ct) =>
-        NonCustodialAdmin.SummaryAsync(store, unmineable, options.Value, myst, sponsor.IsAvailable, time, logger, ct, pearlFork));
+            MystSponsorService sponsor, PearlForkWatcher pearlFork, AdminExternalSnapshotCache externalCache,
+            Otium.Server.Sharing.SharingFeeWatcher sharingFeeWatcher, TimeProvider time, ILogger<Program> logger, CancellationToken ct) =>
+        NonCustodialAdmin.SummaryAsync(store, unmineable, options.Value, myst, sponsor.IsAvailable, time, logger, ct,
+            pearlFork, externalCache, sharingFeeWatcher));
 else
 {
     admin.MapGet("/summary", async (OtiumStore store, IMoneroPoolApi pool, IBitcoinWallet treasury, IThorchainApi thorchain,

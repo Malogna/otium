@@ -415,6 +415,8 @@ public sealed class SitePagesTests : IDisposable
         Assert.Contains("""<a href="https://arxiv.org/abs/2606.04819" rel="nofollow">""", html); // the study disputing its usefulness
         Assert.Contains("Otium isn't affiliated with Pearl Research Labs.", html);
         Assert.Contains("\"@type\":\"FAQPage\"", html);
+        Assert.Contains("\"@type\":\"Article\"", html);
+        Assert.Contains("as of October 2026", html);
         // Linked from the front page's Pearl section, every card page and the footer.
         Assert.Contains("""see their data. <a href="/pearl">What is Pearl?</a>""", (await Get("/")).Html);
         Assert.Contains("""<a href="/pearl">What is Pearl?</a>""", (await Get("/mining/rtx-3080")).Html);
@@ -452,9 +454,12 @@ public sealed class SitePagesTests : IDisposable
     public async Task The_sitemap_dates_the_priced_pages_by_todays_prices()
     {
         var sitemap = (await Get("/sitemap.xml")).Html;
-        Assert.Contains("<url><loc>http://localhost/mining/rtx-4090</loc><lastmod>2026-10-18T15:00:00Z</lastmod></url>", sitemap);
-        Assert.Contains("<url><loc>http://localhost/</loc><lastmod>2026-10-18T15:00:00Z</lastmod></url>", sitemap);
-        Assert.Contains("<url><loc>http://localhost/antivirus</loc></url>", sitemap); // unchanged by prices: no date
+        Assert.Contains("<url><loc>http://localhost/mining/rtx-4090</loc><lastmod>2026-10-18</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/</loc><lastmod>2026-10-18</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/antivirus</loc><lastmod>2026-12-20</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/mining/laptops</loc><lastmod>2026-12-20</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/mining/cpu</loc><lastmod>2026-12-20</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/mining/amd</loc><lastmod>2026-12-20</lastmod></url>", sitemap);
     }
 
     [Fact]
@@ -546,8 +551,8 @@ public sealed class SitePagesTests : IDisposable
         Assert.Contains("""<a href="/sell-computing-power">How selling your PC&#39;s idle processing power works</a>""",
             (await Get("/compare/salad")).Html.Replace("'", "&#39;"));
         var sitemap = (await Get("/sitemap.xml")).Html;
-        Assert.Contains("<url><loc>http://localhost/sell-computing-power</loc><lastmod>2026-10-18T15:00:00Z</lastmod></url>", sitemap);
-        Assert.Contains("<url><loc>http://localhost/sell-bandwidth</loc></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/sell-computing-power</loc><lastmod>2026-10-18</lastmod></url>", sitemap);
+        Assert.Contains("<url><loc>http://localhost/sell-bandwidth</loc><lastmod>2026-12-20</lastmod></url>", sitemap);
     }
 
     [Fact]
@@ -572,7 +577,7 @@ public sealed class SitePagesTests : IDisposable
         Assert.Contains("""<a href="/earn-money-with-idle-computer">Earn with an idle PC</a>""", home);
         Assert.Contains("""<a href="/earn-money-with-idle-computer">What an idle PC really earns</a>""", home);
         Assert.Contains("""<a href="/earn-money-with-idle-computer">How to earn money with your idle computer</a>""", (await Get("/sell-computing-power")).Html);
-        Assert.Contains("<url><loc>http://localhost/earn-money-with-idle-computer</loc><lastmod>2026-10-18T15:00:00Z</lastmod></url>",
+        Assert.Contains("<url><loc>http://localhost/earn-money-with-idle-computer</loc><lastmod>2026-10-18</lastmod></url>",
             (await Get("/sitemap.xml")).Html);
     }
 
@@ -590,7 +595,7 @@ public sealed class SitePagesTests : IDisposable
 
         Assert.DoesNotContain(google, (await Get("/mining/rtx-3080")).Html);
         Assert.Contains("<loc>http://localhost/mining/rtx-3080</loc>", sitemap);
-        Assert.Equal(17, System.Text.RegularExpressions.Regex.Matches(sitemap, "<loc>http://localhost/mining").Count); // /mining and 16 cards
+        Assert.Equal(20, System.Text.RegularExpressions.Regex.Matches(sitemap, "<loc>http://localhost/mining").Count); // /mining, 16 cards and 3 hardware guides
         Assert.Contains("""<a href="/mining/rtx-3070">""", (await Get("/mining")).Html);
     }
 
@@ -719,6 +724,9 @@ public sealed class SitePagesTests : IDisposable
         var graph = data.RootElement.GetProperty("@graph").EnumerateArray().ToList();
         Assert.Equal(["Organization", "WebSite", "SoftwareApplication", "FAQPage"], graph.Select(g => g.GetProperty("@type").GetString()));
         Assert.Equal("Windows, macOS, Linux", graph[2].GetProperty("operatingSystem").GetString());
+        Assert.Equal("0", graph[2].GetProperty("offers").GetProperty("price").GetString());
+        Assert.Equal("USD", graph[2].GetProperty("offers").GetProperty("priceCurrency").GetString());
+        Assert.Equal("http://localhost/download", graph[2].GetProperty("downloadUrl").GetString());
         var questions = graph[3].GetProperty("mainEntity").EnumerateArray().ToList();
         // The questions section's boxes (the payout paths above it are details too, but aren't questions).
         var faqHtml = html[html.IndexOf("id=\"questions\"", StringComparison.Ordinal)..html.IndexOf("class=\"closing\"", StringComparison.Ordinal)];
@@ -748,6 +756,31 @@ public sealed class SitePagesTests : IDisposable
         Assert.Contains("<loc>http://localhost/mining/rtx-2060</loc>", sitemap); // 6 GB cards mine Pearl
         Assert.DoesNotContain("rx-6700-xt<", sitemap); // no Pearl, so no Pearl page
         Assert.DoesNotContain("/privacy", sitemap); // no legal pages yet
+    }
+
+    [Fact]
+    public async Task Hardware_guides_render_with_article_schema_and_public_cache_headers()
+    {
+        foreach (var path in new[] { "/mining/laptops", "/mining/cpu", "/mining/amd" })
+        {
+            using var response = await _http.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("public, max-age=300, s-maxage=300", response.Headers.CacheControl?.ToString());
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("\"@type\":\"Article\"", html);
+            Assert.Contains("\"@type\":\"FAQPage\"", html);
+            Assert.Contains($"""<link rel="canonical" href="http://localhost{path}">""", html);
+        }
+
+        var (_, guide) = await Get("/earn-money-with-idle-computer");
+        Assert.Contains("\"@type\":\"Article\"", guide);
+        Assert.Contains("""<a href="/earn-money-with-idle-computer">Idle PC guide</a>""", (await Get("/")).Html);
+
+        // Non-personalized pages carry edge caching; country-personalized pages do not.
+        using var mining = await _http.GetAsync("/mining");
+        Assert.Equal("public, max-age=300, s-maxage=300", mining.Headers.CacheControl?.ToString());
+        using var home = await _http.GetAsync("/");
+        Assert.Null(home.Headers.CacheControl);
     }
 
     [Theory]

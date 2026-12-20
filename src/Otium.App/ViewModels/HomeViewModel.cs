@@ -431,6 +431,8 @@ public partial class HomeViewModel : ViewModelBase
     // ---------- account, invite, update ----------
 
     [ObservableProperty] public partial bool NeedsEmail { get; set; }
+    [ObservableProperty] public partial string EmailSuggestionTitle { get; set; } = "Protect your balance";
+    [ObservableProperty] public partial string EmailSuggestionText { get; set; } = "Add your email so your money is safe if you reinstall or switch computers. You'll need it to cash out, and it lets your other PCs earn into the same balance.";
     [ObservableProperty] public partial string AccountLine { get; set; } = "";
     [ObservableProperty] public partial string InviteTitle { get; set; } = "";
     [ObservableProperty] public partial string InviteCode { get; set; } = "";
@@ -627,7 +629,12 @@ public partial class HomeViewModel : ViewModelBase
             : $"Earning {Format.Usd(earningNow.Sum(s => s.UserUsdPerDay) + sharingNow)} a day, but electricity costs {Format.Usd(earningNow.Sum(s => s.ElectricityUsdPerDay))}. Otium pauses if that lasts.";
 
         // Account, invite, update
-        NeedsEmail = IsBalanceMode && account.Email is null && account.WorkerId is not null;
+        NeedsEmail = (IsBalanceMode && account.Email is null && account.WorkerId is not null)
+            || (!IsBalanceMode && account.Email is null && account.OtherAccountsWithSameWallet);
+        EmailSuggestionTitle = IsBalanceMode ? "Protect your balance" : "Link your computers";
+        EmailSuggestionText = IsBalanceMode
+            ? "Add your email so your money is safe if you reinstall or switch computers. You'll need it to cash out, and it lets your other PCs earn into the same balance."
+            : "This payout address is already used on another PC. Add your email to connect your computers and keep your invites together.";
         AccountLine = account.Email is null
             ? ""
             : account.DeviceCount > 1 ? $"Signed in as {account.Email} · {account.DeviceCount} computers" : $"Signed in as {account.Email}";
